@@ -201,6 +201,11 @@ _pt_complete() {
         COMPREPLY=( $(compgen -W "on off" -- "$cur") )
       fi
       ;;
+    import|import-ssh)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -f -- "$cur") )
+      fi
+      ;;
   esac
 }
 
@@ -295,6 +300,11 @@ _pt_complete() {
         compadd on off
       fi
       ;;
+    import|import-ssh)
+      if (( CURRENT == 3 )); then
+        _files
+      fi
+      ;;
   esac
 }
 
@@ -379,6 +389,10 @@ Register-ArgumentCompleter -CommandName pt -ScriptBlock {
       ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
   } elseif ($sub -eq "broadcast") {
     @("on","off") | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+  } elseif ($sub -in @("import","import-ssh")) {
+    Get-ChildItem -Name "$wordToComplete*" 2>$null | ForEach-Object {
       [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
     }
   }
