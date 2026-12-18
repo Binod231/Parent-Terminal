@@ -138,17 +138,68 @@ To wipe all servers and reset the vault completely, delete `~/.parent-terminal/v
 
 ---
 
-## Fleet & SSH Commands
+## Switching Between Servers
 
-Use **all** normal OS commands (`ls -la`, `git`, `vim`, `apt`, pipes, etc.) **plus** fleet commands from the exact same terminal:
+Once your vault is unlocked (`pt unlock`), you can jump into any server's interactive SSH shell and switch to another server in seconds:
 
-- `su web-01` — switch into `web-01` interactively (`exit` returns to your Ubuntu terminal; `su root` still runs local `su`)
-- `pt cd @web` / `pt cd all` — scope fleet commands to a group, comma-separated server names, or `all`
-- `pt ping` — test SSH connectivity across all targeted servers
-- `pt run "uptime"` — run a command across all targeted servers
-- `pt install htop curl` — install packages across all targeted servers (`apt`, `dnf`, `yum`, `apk`, `pacman`)
-- `pt schedule "0 2 * * *" "/usr/local/bin/backup.sh"` — schedule a cron job on all targeted servers
-- `pt broadcast on` / `pt broadcast off` — toggle live broadcast mode so every command you type runs across all targeted servers
+1. **Enter a server** by name (or by its index from `pt ls` using `pt su <index>`):
+   ```bash
+   su web-01
+   # or: pt su web-01
+   # or: pt su 1
+   ```
+2. **Return to your local terminal** when you're done on `web-01`:
+   ```bash
+   exit
+   ```
+3. **Switch to another server**:
+   ```bash
+   su db-01
+   ```
+
+> **Note:** `su root` (or any username not in your vault) automatically falls back to your normal local OS `su` command.
+
+---
+
+## Run Commands Across All Servers (Fleet & Broadcast)
+
+Right after `pt unlock`, your target scope defaults to `all` servers. From your normal terminal, you can run commands across all servers (or a specific `@group`) in two ways:
+
+### Option 1: One-off Fleet Commands (`pt run`, `pt install`, `pt schedule`)
+
+```bash
+pt cd all                 # target all servers (default)
+pt ping                   # test SSH connectivity across all servers
+pt run "uptime"           # run any command on all servers in parallel
+pt run "df -h"            # check disk usage on all servers
+pt install htop curl      # install packages across all servers (apt, dnf, yum, apk, pacman)
+pt schedule "0 2 * * *" "/usr/local/bin/backup.sh"   # add a cron job on all servers
+```
+
+To target only a specific group or list of servers:
+
+```bash
+pt cd @web                # scope all future fleet commands to group "web"
+pt run "systemctl status nginx"
+
+# Or override per command with --target:
+pt run --target @db "pg_isready"
+pt run --target web-01,db-01 "whoami"
+```
+
+### Option 2: Live Broadcast Mode (`pt broadcast on`)
+
+Turn on broadcast mode so **every** command you type in your terminal runs across all targeted servers automatically:
+
+```bash
+pt cd all                 # or: pt cd @web
+pt broadcast on
+uptime                    # runs on all targeted servers
+ls -la /var/log           # runs on all targeted servers
+pt broadcast off          # return to normal local terminal
+```
+
+*(Note: `pt`, `su`, `exit`, and `clear` stay local even when broadcast mode is on.)*
 
 ---
 
