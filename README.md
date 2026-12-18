@@ -24,7 +24,7 @@ cd Parent-Terminal
 
 # Linux / macOS
 go build -o parent-terminal ./cmd/parent-terminal
-sudo mv parent-terminal /usr/local/bin/
+sudo install -m 755 parent-terminal /usr/local/bin/parent-terminal
 
 # Windows (PowerShell)
 GOOS=windows GOARCH=amd64 go build -o parent-terminal.exe ./cmd/parent-terminal
