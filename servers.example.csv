@@ -1,0 +1,5 @@
+name,host,port,user,auth_type,secret,group
+web-01,192.168.1.10,22,root,key,~/.ssh/id_ed25519,web
+web-02,192.168.1.11,22,root,key,~/.ssh/id_ed25519,web
+db-01,192.168.1.20,22,root,password,your-ssh-password,db
+

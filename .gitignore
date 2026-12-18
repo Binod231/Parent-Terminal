@@ -1,0 +1,16 @@
+# Compiled binaries
+/parent-terminal
+/parent-terminal.exe
+/dist/
+
+# Local encrypted vaults & real server inventories
+*.enc
+servers.csv
+!servers.example.csv
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
