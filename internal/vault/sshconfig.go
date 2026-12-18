@@ -101,3 +101,4 @@ func (v *Vault) ImportSSHConfig(configPath string) (added int, skipped int, err 
 	}
 	return added, skipped, nil
 }
+

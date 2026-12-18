@@ -36,3 +36,4 @@ Thank you for your interest in contributing to **Parent-Terminal**!
 - Add unit tests for any new vault, parser, or CLI behavior.
 - Ensure `go test ./...` and `go vet ./...` pass before opening a PR.
 - Never commit real server IPs, passwords, SSH keys, or `.enc` vault files.
+

@@ -54,3 +54,4 @@ jobs:
         with:
           name: parent-terminal-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
+
