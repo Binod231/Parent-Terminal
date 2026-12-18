@@ -153,12 +153,12 @@ func handleSubcommand(v *vault.Vault, r *repl.REPL, args []string) bool {
 			fmt.Fprintln(os.Stderr, "Usage: parent-terminal import <servers.csv>")
 			os.Exit(1)
 		}
-		added, skipped, err := v.ImportCSV(rest[0])
+		added, updated, skipped, err := v.ImportCSV(rest[0])
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Import failed: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Printf("Imported %d server(s) (%d skipped).\n", added, skipped)
+		fmt.Printf("Imported %d server(s), updated %d (%d unchanged/skipped).\n", added, updated, skipped)
 		return true
 
 	case "import-ssh":

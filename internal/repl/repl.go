@@ -102,11 +102,11 @@ func (r *REPL) Run() error {
 				fmt.Println("Usage: import <servers.csv>")
 				continue
 			}
-			added, skipped, err := r.vault.ImportCSV(args[0])
+			added, updated, skipped, err := r.vault.ImportCSV(args[0])
 			if err != nil {
 				fmt.Printf("Import failed: %v\n", err)
 			} else {
-				fmt.Printf("Imported %d server(s) (%d skipped).\n", added, skipped)
+				fmt.Printf("Imported %d server(s), updated %d (%d unchanged/skipped).\n", added, updated, skipped)
 			}
 		case "import-ssh":
 			cfgPath := ""

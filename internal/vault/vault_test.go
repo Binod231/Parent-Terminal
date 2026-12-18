@@ -112,15 +112,41 @@ func TestImportCSV100Servers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	added, skipped, err := v.ImportCSV(csvPath)
+	added, updated, skipped, err := v.ImportCSV(csvPath)
 	if err != nil {
 		t.Fatalf("ImportCSV failed: %v", err)
 	}
-	if added != 105 || skipped != 0 {
-		t.Fatalf("expected 105 added, 0 skipped; got %d added, %d skipped", added, skipped)
+	if added != 105 || updated != 0 || skipped != 0 {
+		t.Fatalf("expected 105 added, 0 updated, 0 skipped; got %d added, %d updated, %d skipped", added, updated, skipped)
 	}
 	if got := len(v.Filter("@db")); got != 35 {
 		t.Fatalf("expected 35 @db servers, got %d", got)
+	}
+
+	// Re-import with an updated password and an unchanged row.
+	updatedCSV := "name,host,port,user,auth_type,secret,group\n" +
+		"srv-001,10.0.1.1,22,root,password,new-secret-pw,web\n" +
+		"srv-002,10.0.1.2,22,root,password,pass2,web\n"
+	if err := os.WriteFile(csvPath, []byte(updatedCSV), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	added, updated, skipped, err = v.ImportCSV(csvPath)
+	if err != nil {
+		t.Fatalf("second ImportCSV failed: %v", err)
+	}
+	if added != 0 || updated != 1 || skipped != 1 {
+		t.Fatalf("expected 0 added, 1 updated, 1 skipped; got %d added, %d updated, %d skipped", added, updated, skipped)
+	}
+	reopened, err := Open(filepath.Join(dir, "vault.enc"), "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := reopened.GetServer("srv-001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.Password != "new-secret-pw" {
+		t.Fatalf("expected updated password 'new-secret-pw', got %q", srv.Password)
 	}
 }
 

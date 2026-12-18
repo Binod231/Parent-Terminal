@@ -199,14 +199,13 @@ func (v *Vault) Save() error {
 	return os.Rename(tmpPath, v.path)
 }
 
-// AddServer adds a server to the vault and persists it.
-func (v *Vault) AddServer(s Server) error {
+func normalizeServer(s Server) (Server, error) {
 	s.Name = strings.TrimSpace(s.Name)
 	s.Host = strings.TrimSpace(s.Host)
 	s.User = strings.TrimSpace(s.User)
 	s.Group = strings.TrimSpace(s.Group)
 	if s.Name == "" || s.Host == "" || s.User == "" {
-		return errors.New("name, host, and user are required")
+		return s, errors.New("name, host, and user are required")
 	}
 	if s.Port == 0 {
 		s.Port = 22
@@ -221,6 +220,15 @@ func (v *Vault) AddServer(s Server) error {
 			s.AuthType = "password"
 		}
 	}
+	return s, nil
+}
+
+// AddServer adds a server to the vault and persists it.
+func (v *Vault) AddServer(s Server) error {
+	s, err := normalizeServer(s)
+	if err != nil {
+		return err
+	}
 	for _, existing := range v.Servers {
 		if strings.EqualFold(existing.Name, s.Name) {
 			return ErrDuplicateName
@@ -228,6 +236,26 @@ func (v *Vault) AddServer(s Server) error {
 	}
 	v.Servers = append(v.Servers, s)
 	return v.Save()
+}
+
+// UpsertServer adds a new server or updates an existing server (matched by name)
+// when any field has changed. Returns (added, updated, err).
+func (v *Vault) UpsertServer(s Server) (added bool, updated bool, err error) {
+	s, err = normalizeServer(s)
+	if err != nil {
+		return false, false, err
+	}
+	for i, existing := range v.Servers {
+		if strings.EqualFold(existing.Name, s.Name) {
+			if existing == s {
+				return false, false, nil
+			}
+			v.Servers[i] = s
+			return false, true, v.Save()
+		}
+	}
+	v.Servers = append(v.Servers, s)
+	return true, false, v.Save()
 }
 
 // RemoveServer deletes a server by name and persists the vault.
@@ -295,13 +323,13 @@ func (v *Vault) Filter(target string) []Server {
 	return out
 }
 
-// ImportCSV bulk-imports servers from a CSV file.
+// ImportCSV bulk-imports or updates servers from a CSV file.
 // Expected columns: name,host,port,user,auth_type,secret,group
 // (header row optional; secret is password for auth_type=password or key_path for auth_type=key).
-func (v *Vault) ImportCSV(csvPath string) (added int, skipped int, err error) {
+func (v *Vault) ImportCSV(csvPath string) (added int, updated int, skipped int, err error) {
 	f, err := os.Open(csvPath)
 	if err != nil {
-		return 0, 0, fmt.Errorf("opening csv: %w", err)
+		return 0, 0, 0, fmt.Errorf("opening csv: %w", err)
 	}
 	defer f.Close()
 
@@ -309,7 +337,7 @@ func (v *Vault) ImportCSV(csvPath string) (added int, skipped int, err error) {
 	r.TrimLeadingSpace = true
 	records, err := r.ReadAll()
 	if err != nil && !errors.Is(err, io.EOF) {
-		return 0, 0, fmt.Errorf("reading csv: %w", err)
+		return 0, 0, 0, fmt.Errorf("reading csv: %w", err)
 	}
 
 	for i, row := range records {
@@ -359,13 +387,21 @@ func (v *Vault) ImportCSV(csvPath string) (added int, skipped int, err error) {
 			s.Password = secret
 		}
 
-		if err := v.AddServer(s); err != nil {
+		isAdded, isUpdated, err := v.UpsertServer(s)
+		if err != nil {
 			skipped++
 			continue
 		}
-		added++
+		switch {
+		case isAdded:
+			added++
+		case isUpdated:
+			updated++
+		default:
+			skipped++
+		}
 	}
-	return added, skipped, nil
+	return added, updated, skipped, nil
 }
 
 func deriveKey(password string, salt []byte) []byte {
