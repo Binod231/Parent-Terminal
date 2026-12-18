@@ -163,6 +163,49 @@ trap '_pt_broadcast_trap' DEBUG
 if [[ "${PROMPT_COMMAND:-}" != *"_PT_IN_PROMPT"* ]]; then
   PROMPT_COMMAND="_PT_IN_PROMPT=1; ${PROMPT_COMMAND:+$PROMPT_COMMAND; }_PT_IN_PROMPT="
 fi
+
+_pt_su_complete() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  [ "$COMP_CWORD" -eq 1 ] || return 0
+  [ -n "${PT_SESSION_KEY:-}" ] || return 0
+  local servers
+  servers="$("$PT_BIN" names 2>/dev/null)"
+  COMPREPLY=( $(compgen -W "$servers" -- "$cur") )
+}
+
+_pt_complete() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  local sub="${COMP_WORDS[1]:-}"
+  if [ "$COMP_CWORD" -eq 1 ]; then
+    COMPREPLY=( $(compgen -W "unlock lock ls add rm remove import import-ssh su cd ping run install schedule broadcast" -- "$cur") )
+    return 0
+  fi
+  case "$sub" in
+    su|use|ssh|rm|remove)
+      if [ "$COMP_CWORD" -eq 2 ] && [ -n "${PT_SESSION_KEY:-}" ]; then
+        local servers
+        servers="$("$PT_BIN" names 2>/dev/null)"
+        COMPREPLY=( $(compgen -W "$servers" -- "$cur") )
+      fi
+      ;;
+    cd|ls)
+      if [ "$COMP_CWORD" -eq 2 ] && [ -n "${PT_SESSION_KEY:-}" ]; then
+        local groups servers
+        groups="$("$PT_BIN" groups 2>/dev/null)"
+        servers="$("$PT_BIN" names 2>/dev/null)"
+        COMPREPLY=( $(compgen -W "all $groups $servers" -- "$cur") )
+      fi
+      ;;
+    broadcast)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "on off" -- "$cur") )
+      fi
+      ;;
+  esac
+}
+
+complete -F _pt_su_complete su
+complete -F _pt_complete pt
 `, binPath)
 }
 
@@ -218,6 +261,47 @@ su() {
   fi
   command su "$@"
 }
+
+_pt_su_complete() {
+  [ -n "${PT_SESSION_KEY:-}" ] || return 0
+  local -a servers
+  servers=(${(f)"$("$PT_BIN" names 2>/dev/null)"})
+  compadd -a servers
+}
+
+_pt_complete() {
+  local -a subcmds servers groups
+  if (( CURRENT == 2 )); then
+    subcmds=(unlock lock ls add rm remove import import-ssh su cd ping run install schedule broadcast)
+    compadd -a subcmds
+    return 0
+  fi
+  case "${words[2]}" in
+    su|use|ssh|rm|remove)
+      if (( CURRENT == 3 )) && [ -n "${PT_SESSION_KEY:-}" ]; then
+        servers=(${(f)"$("$PT_BIN" names 2>/dev/null)"})
+        compadd -a servers
+      fi
+      ;;
+    cd|ls)
+      if (( CURRENT == 3 )) && [ -n "${PT_SESSION_KEY:-}" ]; then
+        groups=(all ${(f)"$("$PT_BIN" groups 2>/dev/null)"})
+        servers=(${(f)"$("$PT_BIN" names 2>/dev/null)"})
+        compadd -a groups servers
+      fi
+      ;;
+    broadcast)
+      if (( CURRENT == 3 )); then
+        compadd on off
+      fi
+      ;;
+  esac
+}
+
+if command -v compdef >/dev/null 2>&1; then
+  compdef _pt_su_complete su
+  compdef _pt_complete pt
+fi
 `, binPath)
 }
 
@@ -265,6 +349,39 @@ function su {
     }
   }
   Write-Host "Server '$($ArgsList[0])' not in unlocked vault."
+}
+
+Register-ArgumentCompleter -CommandName su -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  if (-not $env:PT_SESSION_KEY) { return }
+  & $env:PT_BIN names 2>$null | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+  }
+}
+
+Register-ArgumentCompleter -CommandName pt -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  $tokens = $commandAst.CommandElements
+  $sub = if ($tokens.Count -ge 2) { $tokens[1].Extent.Text } else { "" }
+  if ($tokens.Count -le 2 -and $wordToComplete -eq $sub) {
+    @("unlock","lock","ls","add","rm","remove","import","import-ssh","su","cd","ping","run","install","schedule","broadcast") |
+      Where-Object { $_ -like "$wordToComplete*" } |
+      ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+    return
+  }
+  if ($sub -in @("su","use","ssh","rm","remove") -and $env:PT_SESSION_KEY) {
+    & $env:PT_BIN names 2>$null | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+  } elseif ($sub -in @("cd","ls") -and $env:PT_SESSION_KEY) {
+    @("all") + (& $env:PT_BIN groups 2>$null) + (& $env:PT_BIN names 2>$null) |
+      Where-Object { $_ -like "$wordToComplete*" } |
+      ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
+  } elseif ($sub -eq "broadcast") {
+    @("on","off") | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+  }
 }
 `, binPath)
 }

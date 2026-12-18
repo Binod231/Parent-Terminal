@@ -57,6 +57,29 @@ func main() {
 			fmt.Printf("Installed Parent-Terminal shell integration in %s\n", rcPath)
 			fmt.Println("Restart your terminal (or source the file), then run 'pt unlock' once per session.")
 			return
+		case "names", "groups":
+			keyHex := strings.TrimSpace(os.Getenv("PT_SESSION_KEY"))
+			if keyHex == "" || !vault.Exists(*vaultPath) {
+				return
+			}
+			v, err := vault.OpenWithKey(*vaultPath, keyHex)
+			if err != nil {
+				return
+			}
+			if strings.EqualFold(args[0], "names") {
+				for _, s := range v.Servers {
+					fmt.Println(s.Name)
+				}
+				return
+			}
+			seen := make(map[string]bool)
+			for _, s := range v.Servers {
+				if s.Group != "" && !seen[s.Group] {
+					seen[s.Group] = true
+					fmt.Println("@" + s.Group)
+				}
+			}
+			return
 		}
 	}
 
