@@ -40,6 +40,14 @@ func TestVaultCreateOpenAndWrongPassword(t *testing.T) {
 	if len(reopened.Servers) != 1 || reopened.Servers[0].Password != "srv-password" {
 		t.Fatalf("unexpected reopened servers: %+v", reopened.Servers)
 	}
+
+	reopenedKey, err := OpenWithKey(path, reopened.KeyHex())
+	if err != nil {
+		t.Fatalf("OpenWithKey failed: %v", err)
+	}
+	if len(reopenedKey.Servers) != 1 || reopenedKey.Servers[0].Name != "web-01" {
+		t.Fatalf("unexpected reopenedKey servers: %+v", reopenedKey.Servers)
+	}
 }
 
 func TestVaultFilterGetAndRemove(t *testing.T) {

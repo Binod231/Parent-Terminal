@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,6 +96,28 @@ func Create(path, masterPassword string) (*Vault, error) {
 
 // Open decrypts and loads an existing vault using masterPassword.
 func Open(path, masterPassword string) (*Vault, error) {
+	return openVault(path, func(salt []byte) ([]byte, error) {
+		return deriveKey(masterPassword, salt), nil
+	})
+}
+
+// OpenWithKey decrypts and loads an existing vault using a hex-encoded session key.
+func OpenWithKey(path, keyHex string) (*Vault, error) {
+	key, err := hex.DecodeString(strings.TrimSpace(keyHex))
+	if err != nil || len(key) != keySize {
+		return nil, ErrWrongPassword
+	}
+	return openVault(path, func(_ []byte) ([]byte, error) {
+		return key, nil
+	})
+}
+
+// KeyHex returns the hex-encoded vault encryption key for in-memory session caching.
+func (v *Vault) KeyHex() string {
+	return hex.EncodeToString(v.key)
+}
+
+func openVault(path string, keyFn func(salt []byte) ([]byte, error)) (*Vault, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading vault: %w", err)
@@ -111,7 +134,10 @@ func Open(path, masterPassword string) (*Vault, error) {
 	offset += nonceSize
 	ciphertext := data[offset:]
 
-	key := deriveKey(masterPassword, salt)
+	key, err := keyFn(salt)
+	if err != nil {
+		return nil, err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err

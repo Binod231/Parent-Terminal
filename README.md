@@ -3,13 +3,14 @@
 [![CI](https://github.com/Binod231/Parent-Terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/Binod231/Parent-Terminal/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone, zero-dependency, open-source **Parent Terminal** CLI that turns your own PC terminal (Linux bash/zsh, macOS, or Windows PowerShell) into a single control plane for 100+ servers.
+A standalone, zero-dependency, open-source **Parent Terminal** CLI that turns your **own Ubuntu/Linux/macOS terminal or Windows PowerShell** into a single control plane for 100+ servers—without losing any of your normal OS terminal commands (`git`, `vim`, `docker`, pipes, history, etc.).
 
 - **No cloud, no web UI, no third-party platform or agent required.**
-- **1 master password** unlocks your local **Argon2id + AES-256-GCM** encrypted server vault (`~/.parent-terminal/vault.enc`).
-- **`su <server>`** switches your terminal straight into any server's interactive SSH shell (`exit` returns you to `parent>`).
-- **Root-level fleet broadcast**: run a command, `install` packages, or `schedule` cron jobs from `parent>` across all 100+ servers in parallel.
-- **TOFU Host Key Verification**: verifies SSH host keys against `~/.parent-terminal/known_hosts` (Trust On First Use).
+- **100% Native Terminal**: All normal Ubuntu/Linux/PowerShell commands work as usual.
+- **1 master password** unlocks your local **Argon2id + AES-256-GCM** encrypted server vault (`~/.parent-terminal/vault.enc`) for your terminal session.
+- **Smart `su <server>`**: Type `su web-01` right in your Ubuntu terminal to jump into `web-01`'s interactive SSH shell (`exit` returns to your terminal); `su root` still falls back to normal local `su`.
+- **Root-level fleet broadcast**: Run `pt run <cmd>`, `pt install <pkg>`, `pt schedule "<cron>" "<cmd>"`, or toggle `pt broadcast on` to execute commands across all 100+ servers in parallel.
+- **TOFU Host Key Verification**: Verifies SSH host keys against `~/.parent-terminal/known_hosts` (Trust On First Use).
 
 ---
 
@@ -23,6 +24,7 @@ cd Parent-Terminal
 
 # Linux / macOS
 go build -o parent-terminal ./cmd/parent-terminal
+sudo mv parent-terminal /usr/local/bin/
 
 # Windows (PowerShell)
 GOOS=windows GOARCH=amd64 go build -o parent-terminal.exe ./cmd/parent-terminal
@@ -30,34 +32,36 @@ GOOS=windows GOARCH=amd64 go build -o parent-terminal.exe ./cmd/parent-terminal
 
 ---
 
-## Quick Start
+## Use Your Own Ubuntu / PowerShell Terminal as Parent-Terminal (Recommended)
 
-1. Launch `./parent-terminal` (or `.\parent-terminal.exe` in Windows PowerShell).
-2. Create a master password on first launch (this encrypts your local vault).
-3. Add servers interactively with `add`, import from `~/.ssh/config` with `import-ssh`, or bulk-import 100+ servers from CSV:
-   ```text
-   parent[all (0)]> import servers.example.csv
+1. Install the shell hook once:
+   ```bash
+   parent-terminal install-shell
+   source ~/.bashrc   # or restart your terminal
    ```
-4. Manage your fleet from one terminal:
-   - `ls` — list all servers
-   - `su web-01` — switch into `web-01` interactively (`exit` returns to `parent>`)
-   - `cd @web` / `cd all` — scope commands to a group or all servers
-   - `ping` — check SSH connectivity across all targeted servers
-   - `run uptime` (or `!uptime`) — run a shell command across all targeted servers
-   - `install htop curl` — install packages across all targeted servers (`apt`, `dnf`, `yum`, `apk`, `pacman`)
-   - `schedule "0 2 * * *" "/usr/local/bin/backup.sh"` — schedule a cron job on all targeted servers
+   *(For PowerShell, run `parent-terminal install-shell powershell` and restart PowerShell.)*
 
-### Direct CLI Subcommands
+2. Unlock once per terminal session:
+   ```bash
+   pt unlock
+   ```
 
-You can also invoke commands directly without entering the interactive shell:
+3. Use **all** normal Ubuntu commands (`ls -la`, `git`, `vim`, `apt`, pipes, etc.) **plus** fleet commands from the exact same terminal:
+   - `pt ls` — list all servers
+   - `pt add` / `pt import servers.example.csv` / `pt import-ssh` — add or bulk-import 100+ servers
+   - `su web-01` — switch into `web-01` interactively (`exit` returns to your Ubuntu terminal)
+   - `pt cd @web` / `pt cd all` — scope commands to a group or all servers
+   - `pt ping` — test SSH connectivity across all targeted servers
+   - `pt run "uptime"` — run a command across all targeted servers
+   - `pt install htop curl` — install packages across all targeted servers (`apt`, `dnf`, `yum`, `apk`, `pacman`)
+   - `pt schedule "0 2 * * *" "/usr/local/bin/backup.sh"` — schedule a cron job on all targeted servers
+   - `pt broadcast on` / `pt broadcast off` — toggle live broadcast mode so every command you type runs across all targeted servers
 
-```bash
-# Jump straight into a server
-parent-terminal su web-01
+---
 
-# Run a command across all servers (or @group)
-parent-terminal run --target @web "systemctl status nginx"
-```
+## Standalone Mode
+
+You can also run `parent-terminal` directly without installing the shell hook. By default it runs in `local` mode (full OS commands work directly), and you can use `mode fleet` to toggle broadcast or `run <cmd>` / `! <cmd>` to execute on your servers.
 
 ---
 

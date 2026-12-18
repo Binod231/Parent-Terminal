@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -19,6 +21,7 @@ import (
 type REPL struct {
 	vault       *vault.Vault
 	target      string
+	mode        string // "local" (default: normal OS shell) or "fleet" (broadcast)
 	concurrency int
 	timeout     time.Duration
 	confirm     bool
@@ -30,6 +33,7 @@ func New(v *vault.Vault) *REPL {
 	return &REPL{
 		vault:       v,
 		target:      "all",
+		mode:        "local",
 		concurrency: 25,
 		timeout:     60 * time.Second,
 		confirm:     true,
@@ -129,6 +133,37 @@ func (r *REPL) Run() error {
 				r.target = args[0]
 			}
 			fmt.Printf("Target scope set to '%s' (%d server(s)).\n", r.target, len(r.vault.Filter(r.target)))
+		case "lcd":
+			dir := ""
+			if len(args) == 0 {
+				dir, _ = os.UserHomeDir()
+			} else {
+				dir = args[0]
+			}
+			if err := os.Chdir(dir); err != nil {
+				fmt.Printf("lcd: %v\n", err)
+			}
+		case "shell":
+			r.InteractiveLocalShell()
+		case "local":
+			if len(args) == 0 {
+				r.InteractiveLocalShell()
+				continue
+			}
+			rawCmd := strings.TrimSpace(strings.TrimPrefix(line, fields[0]))
+			r.RunLocal(rawCmd)
+		case "mode":
+			if len(args) == 0 {
+				fmt.Printf("Current mode: %s (local = full OS terminal, fleet = broadcast)\n", r.mode)
+				continue
+			}
+			m := strings.ToLower(args[0])
+			if m == "local" || m == "fleet" {
+				r.mode = m
+				fmt.Printf("Mode set to '%s'.\n", r.mode)
+			} else {
+				fmt.Println("Usage: mode <local|fleet>")
+			}
 		case "su", "use", "ssh":
 			if len(args) == 0 {
 				fmt.Println("Usage: su <server-name-or-index>")
@@ -160,7 +195,11 @@ func (r *REPL) Run() error {
 		case "set":
 			r.handleSet(args)
 		default:
-			r.execFleet(line, r.confirm)
+			if r.mode == "fleet" {
+				r.execFleet(line, r.confirm)
+			} else {
+				r.RunLocal(line)
+			}
 		}
 	}
 }
@@ -179,6 +218,9 @@ Commands:
   run <cmd>  (or !<cmd>)      Run a shell command across all targeted servers
   install <pkg...>            Install package(s) across all targeted servers (apt/dnf/yum/apk)
   schedule "<cron>" "<cmd>"   Add a cron job across all targeted servers
+  mode <local|fleet>          Default 'local' runs normal OS commands; 'fleet' broadcasts
+  local <cmd> / shell         Run local OS command or open full interactive OS shell
+  lcd <dir>                   Change local working directory
   set concurrency <N>         Set parallel SSH worker count (default 25)
   set timeout <sec>           Set per-server command timeout in seconds (default 60)
   set confirm <on|off>        Toggle confirmation for direct commands (default on)
@@ -379,13 +421,88 @@ func (r *REPL) promptLine(label string) string {
 	return strings.TrimSpace(s)
 }
 
+// ListServers prints the server table filtered by target.
+func (r *REPL) ListServers(filter string) {
+	r.listServers(filter)
+}
+
+// AddServerInteractive prompts to add a new server to the vault.
+func (r *REPL) AddServerInteractive() {
+	r.addServerInteractive()
+}
+
+// InstallPackages installs packages on the given target filter without confirmation.
+func (r *REPL) InstallPackages(target string, pkgs []string) {
+	r.target = target
+	prev := r.confirm
+	r.confirm = false
+	r.installPackages(pkgs)
+	r.confirm = prev
+}
+
+// ScheduleCron schedules a cron job on the given target filter without confirmation.
+func (r *REPL) ScheduleCron(target, cronExpr, jobCmd string) {
+	r.target = target
+	prev := r.confirm
+	r.confirm = false
+	r.scheduleCron(cronExpr, jobCmd)
+	r.confirm = prev
+}
+
+// RunLocal executes a command in the local OS shell (bash/sh on Unix, PowerShell on Windows).
+func (r *REPL) RunLocal(command string) {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("powershell", "-NoProfile", "-Command", command)
+	} else {
+		sh := os.Getenv("SHELL")
+		if sh == "" {
+			sh = "/bin/bash"
+		}
+		cmd = exec.Command(sh, "-c", command)
+	}
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			_ = exitErr
+			return
+		}
+		fmt.Fprintf(os.Stderr, "local shell error: %v\n", err)
+	}
+}
+
+// InteractiveLocalShell launches a full interactive local OS shell with PT_SESSION_KEY exported.
+func (r *REPL) InteractiveLocalShell() {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("powershell", "-NoProfile")
+	} else {
+		sh := os.Getenv("SHELL")
+		if sh == "" {
+			sh = "/bin/bash"
+		}
+		cmd = exec.Command(sh)
+	}
+	cmd.Env = append(os.Environ(),
+		"PT_SESSION_KEY="+r.vault.KeyHex(),
+		"PT_TARGET="+r.target,
+	)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	fmt.Println("Entering local shell with Parent-Terminal session unlocked. Type 'exit' to return.")
+	_ = cmd.Run()
+}
+
 // ReadPassword reads a password without echoing characters to the terminal.
 func ReadPassword(prompt string) string {
-	fmt.Print(prompt)
+	fmt.Fprint(os.Stderr, prompt)
 	fd := int(os.Stdin.Fd())
 	if term.IsTerminal(fd) {
 		b, err := term.ReadPassword(fd)
-		fmt.Println()
+		fmt.Fprintln(os.Stderr)
 		if err == nil {
 			return string(b)
 		}
